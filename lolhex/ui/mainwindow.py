@@ -16,7 +16,7 @@ from datetime import datetime
 from html import escape
 from importlib import resources
 
-from PySide6.QtCore import Qt, QThread, QTimer, Signal
+from PySide6.QtCore import QEvent, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QAction, QIcon, QPixmap
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFormLayout, QFrame, QGridLayout,
                                QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressBar, QScrollArea,
@@ -254,6 +254,28 @@ def about_html() -> str:
             "<br><span style='color:#777'>非官方工具，与腾讯、Riot Games 无关。</span>")
 
 
+class _CompactScroll(QScrollArea):
+    """按当前样式的最小可滚动尺寸占位，避免内容撑高外层或视口被压扁。"""
+
+    def __init__(self, content):
+        super().__init__()
+        self.setWidget(content)
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.NoFrame)
+
+    def sizeHint(self):
+        return self.minimumSizeHint()
+
+
+class _HeaderScroll(_CompactScroll):
+    def eventFilter(self, obj, event):
+        # 英雄、更新状态和换行会改变公共区高度；内容放得下时，剩余空间都给标签页。
+        if obj is self.widget() and event.type() in (QEvent.LayoutRequest, QEvent.Resize):
+            height = obj.heightForWidth(obj.width()) if obj.hasHeightForWidth() else obj.sizeHint().height()
+            self.setMaximumHeight(height)
+        return super().eventFilter(obj, event)
+
+
 class MainWindow(QMainWindow):
     def __init__(self, engine, overlay):
         super().__init__()
@@ -270,8 +292,12 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(360, 260)
 
         root = QWidget()
-        lay = QVBoxLayout(root)
-        lay.setContentsMargins(14, 12, 14, 12)
+        layout = QVBoxLayout(root)
+        layout.setContentsMargins(14, 12, 14, 12)
+        layout.setSpacing(10)
+        header = QWidget()
+        lay = QVBoxLayout(header)
+        lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(10)
 
         # 顶部状态
@@ -422,7 +448,9 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(w2, "海克斯三选一")
 
         self.tabs.addTab(self._settings_tab(), "设置")
-        lay.addWidget(self.tabs, 1)
+        # 窗口较矮时，公共区域独立滚动，避免把设置页脚推到窗口外。
+        layout.addWidget(_HeaderScroll(header), 1)
+        layout.addWidget(self.tabs)
         # 小屏或高缩放时保留完整内容，允许滚动，不让底部操作落到屏幕外。
         root.setMinimumWidth(640)
         viewport = QScrollArea()
@@ -768,17 +796,11 @@ class MainWindow(QMainWindow):
         self.btn_check.setMinimumHeight(34)
         self.btn_check.clicked.connect(lambda: self.check_update(manual=True))
         about_row.addWidget(self.btn_check, 0, Qt.AlignVCenter)
-        # 设置项越来越多：放进可滚动区域，窗口矮的时候不会被压扁
-        scroll = QScrollArea()
-        scroll.setWidget(w)
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.NoFrame)
-        # 表单的建议高度不能撑大整页，否则外层滚动区仍会把页底按钮推到屏幕外。
-        scroll.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)
+
         tab = QWidget()
         tab_layout = QVBoxLayout(tab)
         tab_layout.setContentsMargins(0, 0, 0, 0)
-        tab_layout.addWidget(scroll, 1)
+        tab_layout.addWidget(_CompactScroll(w), 1)
         tab_layout.addWidget(card)
         return tab
 

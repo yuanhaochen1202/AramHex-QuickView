@@ -145,3 +145,30 @@ def test_long_data_status_does_not_push_update_off_the_right_edge(mw):
     settle()
     assert mw.centralWidget().horizontalScrollBar().maximum() == 0
     fully_visible(mw.btn_check)
+
+
+def test_header_scroll_and_resize_keep_settings_reachable(mw):
+    """小窗滚到分段时页脚不动，放大后公共区域恢复完整显示。"""
+    mw.tabs.setCurrentIndex(2)
+    mw.resize(667, 424)
+    mw.engine.set_hero("887")
+    mw.refresh()
+    mw.data_progress.show()
+    settle()
+    outer = mw.centralWidget()
+    assert outer.verticalScrollBar().maximum() == 0
+    fully_visible(mw.set_lang)
+    fully_visible(mw.btn_check)
+    position = mw.btn_check.mapTo(mw, QPoint())
+    header = next(area for area in outer.widget().findChildren(QtWidgets.QScrollArea)
+                  if area.isAncestorOf(mw.band_box))
+    header.ensureWidgetVisible(mw.band_box)
+    settle()
+    fully_visible(mw.band_box)
+    assert mw.btn_check.mapTo(mw, QPoint()) == position
+
+    mw.resize(700, 820)
+    settle()
+    fully_visible(mw.btn_dash)
+    fully_visible(mw.band_box)
+    fully_visible(mw.btn_check)
